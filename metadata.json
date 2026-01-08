@@ -1,0 +1,7 @@
+{
+  "name": "脚相大冒险 - AI 娱乐实验室",
+  "description": "一个纯娱乐的 AI 脚相分析应用，通过分析脚丫特征，生成幽默有趣的性格画像。不涉及任何迷信或医疗预测，纯属娱乐。",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
