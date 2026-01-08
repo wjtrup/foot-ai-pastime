@@ -8,11 +8,10 @@ import {
   Share2, 
   ShieldCheck, 
   Footprints,
-  Camera,
   RotateCcw
 } from 'lucide-react';
 import { AppState, FootAnalysis } from './types';
-import { analyzeFootImage } from './geminiService';
+import { generateFootReport } from './services/footReportService.js';
 
 const App: React.FC = () => {
   const [state, setState] = useState<AppState>('home');
@@ -41,7 +40,6 @@ const App: React.FC = () => {
     setState('analyzing');
     setLoadingMsg("正在扫描足部几何数据...");
     
-    // 模拟不同阶段的文案更新
     const messages = ["正在提取趾间距代码...", "正在检索老梗数据库...", "正在生成性格画像...", "正在盖上实验室钢印..."];
     let i = 0;
     const interval = setInterval(() => {
@@ -49,14 +47,15 @@ const App: React.FC = () => {
         setLoadingMsg(messages[i]);
         i++;
       }
-    }, 1500);
+    }, 1000);
 
     try {
-      const result = await analyzeFootImage(image);
+      // 调用更名后的 generateFootReport
+      const result = await generateFootReport(image) as FootAnalysis;
       setReport(result);
       setState('result');
-    } catch (e) {
-      setErrorMsg("实验室光纤被猫叼走了，请重试 😂");
+    } catch (e: any) {
+      setErrorMsg(e.message || "实验室光纤被猫叼走了，请重试 😂");
       setState('upload');
     } finally {
       clearInterval(interval);
@@ -68,15 +67,17 @@ const App: React.FC = () => {
     setImage(null);
     setReport(null);
     setErrorMsg(null);
+    // 关键修复：清除 input 的 value，否则下次选择同一张图片不会触发 onChange
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
   };
 
   return (
     <div className="min-h-screen-safe flex flex-col items-center bg-[#F8FAFC] text-slate-800 font-sans">
-      {/* 顶部状态栏装饰 */}
       <div className="w-full h-1 bg-gradient-to-r from-blue-500 via-purple-500 to-blue-500"></div>
       
       <div className="w-full max-w-md flex flex-col items-center flex-1 px-6 pt-8 pb-12">
-        {/* Header */}
         <div className="w-full flex justify-between items-center mb-10">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
@@ -86,7 +87,7 @@ const App: React.FC = () => {
           </div>
           <div className="px-3 py-1 bg-white border border-slate-200 rounded-full flex items-center gap-1.5">
             <div className={`w-1.5 h-1.5 rounded-full ${state === 'analyzing' ? 'bg-amber-500 animate-pulse' : 'bg-green-500'}`}></div>
-            <span className="text-[10px] font-bold text-slate-500">{state === 'analyzing' ? 'WORKING' : 'ONLINE'}</span>
+            <span className="text-[10px] font-bold text-slate-500 uppercase">{state === 'analyzing' ? 'SCANNING' : 'ONLINE'}</span>
           </div>
         </div>
 
@@ -100,7 +101,7 @@ const App: React.FC = () => {
                 你的脚丫<br/><span className="text-blue-600">隐藏着什么代码？</span>
               </h2>
               <p className="text-slate-500 text-sm mb-10 leading-relaxed">
-                上传一张脚的照片，AI 实验室将为您生成一份基于几何学（胡编乱造）的性格研究报告。
+                上传一张脚的照片，AI 实验室将为您生成一份基于几何学的性格研究报告。
               </p>
               
               <div className="space-y-4">
@@ -129,7 +130,7 @@ const App: React.FC = () => {
                       <AlertCircle size={48} className="text-rose-500 mb-4" />
                       <p className="text-slate-800 font-bold mb-6 leading-relaxed">{errorMsg}</p>
                       <button 
-                        onClick={() => { setErrorMsg(null); setImage(null); setState('home'); }} 
+                        onClick={resetApp} 
                         className="bg-slate-900 text-white px-8 py-3 rounded-xl text-sm font-bold active:scale-95"
                       >
                         换张照片试试
@@ -142,7 +143,7 @@ const App: React.FC = () => {
               {!errorMsg && (
                 <div className="flex gap-4">
                   <button 
-                    onClick={() => setImage(null)} 
+                    onClick={resetApp} 
                     className="flex-1 bg-white border border-slate-200 text-slate-600 font-bold py-5 rounded-2xl active:scale-95 transition-all"
                   >
                     重选
@@ -174,18 +175,14 @@ const App: React.FC = () => {
           {state === 'result' && report && (
             <div className="animate-in zoom-in-95 duration-500 space-y-6">
               <div className="bg-white rounded-[2.5rem] shadow-2xl overflow-hidden border border-slate-100 relative">
-                {/* 装饰印章 */}
                 <div className="absolute top-6 right-6 w-16 h-16 border-4 border-rose-500/20 rounded-full flex items-center justify-center rotate-12 opacity-50 select-none">
                   <div className="text-[10px] font-black text-rose-500/40 text-center uppercase tracking-tighter">Approved<br/>Foot Lab</div>
                 </div>
 
                 <div className="bg-slate-900 p-10 text-center relative overflow-hidden">
-                  <div className="absolute inset-0 opacity-10 pointer-events-none">
-                     <div className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-blue-400 via-transparent to-transparent"></div>
-                  </div>
                   <h2 className="text-2xl font-black text-white mb-3 tracking-tight">{report.title}</h2>
                   <div className="flex justify-center flex-wrap gap-2">
-                    {report.personalityTraits.map((t, idx) => (
+                    {report.personalityTraits.map((_, idx) => (
                       <span key={idx} className="text-[9px] font-bold bg-white/10 text-blue-200 px-2 py-1 rounded-md border border-white/5">
                         TAG_{idx + 1}
                       </span>
@@ -229,22 +226,15 @@ const App: React.FC = () => {
                     <div className="text-[10px] font-black text-slate-400">适配度 {report.compatibilityScore}%</div>
                   </div>
 
-                  <p className="text-[9px] text-slate-300 text-center leading-tight">
-                    {report.disclaimer}
-                  </p>
+                  <p className="text-[9px] text-slate-300 text-center leading-tight">{report.disclaimer}</p>
                 </div>
               </div>
 
               <div className="flex gap-4">
-                <button 
-                  onClick={resetApp} 
-                  className="flex-1 bg-white border border-slate-200 py-5 rounded-2xl font-bold text-slate-600 flex items-center justify-center gap-2 active:scale-95 transition-all"
-                >
+                <button onClick={resetApp} className="flex-1 bg-white border border-slate-200 py-5 rounded-2xl font-bold text-slate-600 flex items-center justify-center gap-2 active:scale-95 transition-all">
                   <RotateCcw size={18} /> 再来一次
                 </button>
-                <button 
-                  className="flex-1 bg-blue-600 text-white py-5 rounded-2xl font-bold flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 active:scale-95 transition-all"
-                >
+                <button className="flex-1 bg-blue-600 text-white py-5 rounded-2xl font-bold flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 active:scale-95 transition-all">
                   <Share2 size={18} /> 分享鉴定
                 </button>
               </div>
@@ -252,14 +242,7 @@ const App: React.FC = () => {
           )}
         </main>
 
-        <input 
-          type="file" 
-          ref={fileInputRef} 
-          onChange={handleFileChange} 
-          accept="image/*" 
-          className="hidden" 
-        />
-        
+        <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*" className="hidden" />
         <footer className="w-full text-center py-8 opacity-20 hover:opacity-100 transition-opacity">
           <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 flex items-center justify-center gap-1">
             <ShieldCheck size={10} /> Powered by AI Curiosity Laboratory
